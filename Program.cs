@@ -3,9 +3,14 @@ using System.Collections.Generic;
 
 class Program
 {
+    static readonly LibroService libroService = new LibroService();
+    static readonly UsuarioService usuarioService = new UsuarioService();
+    static readonly PrestamoService prestamoService = new PrestamoService();
+
     static void Main(string[] args)
     {
         System.Console.WriteLine("Bienvenido a la biblioteca del arquitecto");
+        SeedServices();
         byte exitNumber;
         byte userOption;
         do
@@ -68,27 +73,33 @@ class Program
         return i;
     }
 
+    static void SeedServices()
+    {
+        libroService.AgregarLibro(new Libro(1, "Gabriel García Márquez", "Cien años de soledad"));
+
+        Libro libroPrestado = new Libro(2, "Jorge Luis Borges", "El Aleph");
+        libroPrestado.Disponible = false;
+        libroService.AgregarLibro(libroPrestado);
+
+        usuarioService.AgregarUsuario(new Usuario(1012345, "Ana", "Martínez", 28));
+        usuarioService.AgregarUsuario(new Usuario(2078901, "Luis", "Ramírez", 34));
+
+        prestamoService.AgregarPrestamo(new Prestamo("Ana Martínez", DateTime.Now.AddDays(-10), DateTime.Now.AddDays(-2)));
+    }
+
     static List<Libro> CreateTestBooks()
     {
-        return new List<Libro>
-        {
-            new Libro(1, "Gabriel García Márquez", "Cien años de soledad"),
-            new Libro(2, "Jorge Luis Borges", "El Aleph")
-        };
+        return libroService.ObtenerTodos();
     }
 
     static List<Usuario> CreateTestUsers()
     {
-        return new List<Usuario>
-        {
-            new Usuario(1012345, "Ana", "Martínez", 28),
-            new Usuario(2078901, "Luis", "Ramírez", 34)
-        };
+        return usuarioService.ObtenerTodos();
     }
 
     static Prestamo CreateTestLoan()
     {
-        return new Prestamo("Ana Martínez", DateTime.Now.AddDays(-10), DateTime.Now.AddDays(-2));
+        return prestamoService.ObtenerTodos()[0];
     }
 
     static void PrintBookInfo(Libro libro)
