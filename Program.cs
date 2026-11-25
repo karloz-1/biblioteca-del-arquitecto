@@ -414,8 +414,10 @@ class Program
         {
             Console.Clear();
             System.Console.WriteLine("=== Registrar Usuario ===");
-            System.Console.WriteLine("Registrando usuario (simulación sin persistencia)...");
-            PrintUserInfo(CreateTestUsers()[0]);
+            System.Console.WriteLine("Registrando usuario en la colección del servicio...");
+            Usuario usuario = new Usuario(3012345 + usuarioService.TotalUsuarios(), "Nuevo", "Usuario", 20);
+            usuarioService.AgregarUsuario(usuario);
+            PrintUserInfo(usuario);
             System.Console.WriteLine("Presione cualquier tecla para salir: ");
             Console.ReadKey();
         }
@@ -425,7 +427,7 @@ class Program
             Console.Clear();
             System.Console.WriteLine("=== Listar Usuarios ===");
             System.Console.WriteLine("Mostrando lista de usuarios...");
-            foreach (Usuario usuario in CreateTestUsers())
+            foreach (Usuario usuario in usuarioService.ObtenerTodos())
             {
                 PrintUserInfo(usuario);
             }
@@ -438,7 +440,11 @@ class Program
             Console.Clear();
             System.Console.WriteLine("=== Ver detalle de usuario ===");
             System.Console.WriteLine("Mostrando detalle del usuario (por ID/documento)...");
-            PrintUserInfo(CreateTestUsers()[0]);
+            Usuario? usuario = usuarioService.BuscarPorDocumento(1012345);
+            if (usuario != null)
+            {
+                PrintUserInfo(usuario);
+            }
             System.Console.WriteLine("Presione cualquier tecla para salir: ");
             Console.ReadKey();
         }
@@ -478,9 +484,12 @@ class Program
                 Console.Clear();
                 System.Console.WriteLine("=== Editar nombre de usuario ===");
                 System.Console.WriteLine("Editando nombre...");
-                Usuario usuario = CreateTestUsers()[0];
-                usuario.NombreUsuario = "Ana María";
-                PrintUserInfo(usuario);
+                Usuario? usuario = usuarioService.BuscarPorDocumento(1012345);
+                if (usuario != null)
+                {
+                    usuario.NombreUsuario = "Ana María";
+                    PrintUserInfo(usuario);
+                }
                 System.Console.WriteLine("Presione cualquier tecla para salir: ");
                 Console.ReadKey();
             }
@@ -490,7 +499,11 @@ class Program
                 Console.Clear();
                 System.Console.WriteLine("=== Editar contacto de usuario ===");
                 System.Console.WriteLine("Editando contacto...");
-                PrintUserInfo(CreateTestUsers()[0]);
+                Usuario? usuario = usuarioService.BuscarPorDocumento(1012345);
+                if (usuario != null)
+                {
+                    PrintUserInfo(usuario);
+                }
                 System.Console.WriteLine("Presione cualquier tecla para salir: ");
                 Console.ReadKey();
             }
@@ -500,10 +513,13 @@ class Program
                 Console.Clear();
                 System.Console.WriteLine("=== Activar / Desactivar usuario ===");
                 System.Console.WriteLine("Cambiando estado del usuario...");
-                Usuario usuario = CreateTestUsers()[0];
-                System.Console.WriteLine($"Estado inicial - Activo: {(usuario.Activo ? "Sí" : "No")}");
-                usuario.Activo = !usuario.Activo;
-                PrintUserInfo(usuario);
+                Usuario? usuario = usuarioService.BuscarPorDocumento(1012345);
+                if (usuario != null)
+                {
+                    System.Console.WriteLine($"Estado inicial - Activo: {(usuario.Activo ? "Sí" : "No")}");
+                    usuario.Activo = !usuario.Activo;
+                    PrintUserInfo(usuario);
+                }
                 System.Console.WriteLine("Presione cualquier tecla para salir: ");
                 Console.ReadKey();
             }
@@ -514,8 +530,13 @@ class Program
             Console.Clear();
             System.Console.WriteLine("=== Eliminar Usuario ===");
             System.Console.WriteLine("Validando préstamos activos: no se permite eliminar un usuario con préstamos activos...");
-            PrintUserInfo(CreateTestUsers()[0]);
-            System.Console.WriteLine("Eliminando usuario (simulación)...");
+            Usuario? usuario = usuarioService.BuscarPorDocumento(1012345);
+            if (usuario != null)
+            {
+                PrintUserInfo(usuario);
+            }
+            bool eliminado = usuarioService.EliminarUsuario(1012345);
+            System.Console.WriteLine(eliminado ? "Usuario eliminado de la colección." : "No se eliminó: el usuario está activo o no existe.");
             System.Console.WriteLine("Presione cualquier tecla para salir: ");
             Console.ReadKey();
         }
