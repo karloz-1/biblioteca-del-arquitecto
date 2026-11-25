@@ -2,6 +2,7 @@ using System;
 
 public class Prestamo
 {
+    public int Id { get; set; }
     public string NombreApellido { get; set; }
     public EstadoPrestamo Estado { get; set; }
     public DateTime FechaPrestamo { get; set; }
@@ -23,6 +24,12 @@ public class Prestamo
         
         Estado = EstadoPrestamo.Activo;
         FechaDevolucion = null;
+    }
+
+    public Prestamo(int id, string nombreApellido, DateTime fechaPrestamo, DateTime fechaVencimiento)
+        : this(nombreApellido, fechaPrestamo, fechaVencimiento)
+    {
+        Id = id;
     }
 
     public bool EstaVencido()
@@ -47,6 +54,7 @@ public class Prestamo
             : "Pendiente de devolución";
 
         return $"=== DETALLE DEL PRÉSTAMO ===\n" +
+               $"Id: {Id}\n" +
                $"Titular: {NombreApellido}\n" +
                $"Estado: {Estado}\n" +
                $"Fecha de Préstamo: {FechaPrestamo:dd/MM/yyyy}\n" +

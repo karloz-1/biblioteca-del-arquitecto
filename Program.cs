@@ -84,7 +84,7 @@ class Program
         usuarioService.AgregarUsuario(new Usuario(1012345, "Ana", "Martínez", 28));
         usuarioService.AgregarUsuario(new Usuario(2078901, "Luis", "Ramírez", 34));
 
-        prestamoService.AgregarPrestamo(new Prestamo("Ana Martínez", DateTime.Now.AddDays(-10), DateTime.Now.AddDays(-2)));
+        prestamoService.AgregarPrestamo(new Prestamo(1, "Ana Martínez", DateTime.Now.AddDays(-10), DateTime.Now.AddDays(-2)));
     }
 
     static List<Libro> CreateTestBooks()
@@ -585,8 +585,10 @@ class Program
             System.Console.WriteLine("- El usuario debe existir y estar activo.");
             System.Console.WriteLine("- El libro debe existir y estar disponible.");
             System.Console.WriteLine("- El usuario no debe superar el límite de préstamos permitidos.");
-            System.Console.WriteLine("Creando préstamo (simulación)...");
-            PrintLoanInfo(CreateTestLoan());
+            System.Console.WriteLine("Creando préstamo en la colección del servicio...");
+            Prestamo prestamo = new Prestamo(prestamoService.TotalPrestamos() + 1, "Ana Martínez", DateTime.Now.AddDays(-7), DateTime.Now.AddDays(1));
+            prestamoService.AgregarPrestamo(prestamo);
+            PrintLoanInfo(prestamo);
             System.Console.WriteLine("Presione cualquier tecla para salir: ");
             Console.ReadKey();
         }
@@ -626,7 +628,10 @@ class Program
                 Console.Clear();
                 System.Console.WriteLine("=== Mostrar todos los préstamos ===");
                 System.Console.WriteLine("Mostrando...");
-                PrintLoanInfo(CreateTestLoan());
+                foreach (Prestamo prestamo in prestamoService.ObtenerTodos())
+                {
+                    PrintLoanInfo(prestamo);
+                }
                 System.Console.WriteLine("Presione cualquier tecla para salir: ");
                 Console.ReadKey();
             }
@@ -636,8 +641,7 @@ class Program
                 Console.Clear();
                 System.Console.WriteLine("=== Mostrar préstamos activos ===");
                 System.Console.WriteLine("Mostrando...");
-                Prestamo prestamo = CreateTestLoan();
-                if (prestamo.Estado == EstadoPrestamo.Activo)
+                foreach (Prestamo prestamo in prestamoService.ObtenerActivos())
                 {
                     PrintLoanInfo(prestamo);
                 }
@@ -650,10 +654,10 @@ class Program
                 Console.Clear();
                 System.Console.WriteLine("=== Mostrar préstamos cerrados ===");
                 System.Console.WriteLine("Mostrando...");
-                Prestamo prestamo = CreateTestLoan();
-                prestamo.Estado = EstadoPrestamo.Devuelto;
-                prestamo.FechaDevolucion = DateTime.Now;
-                PrintLoanInfo(prestamo);
+                foreach (Prestamo prestamo in prestamoService.ObtenerDevueltos())
+                {
+                    PrintLoanInfo(prestamo);
+                }
                 System.Console.WriteLine("Presione cualquier tecla para salir: ");
                 Console.ReadKey();
             }
@@ -664,7 +668,11 @@ class Program
             Console.Clear();
             System.Console.WriteLine("=== Ver detalle de préstamo ===");
             System.Console.WriteLine("Mostrando detalles por ID...");
-            PrintLoanInfo(CreateTestLoan());
+            Prestamo? prestamo = prestamoService.BuscarPorId(1);
+            if (prestamo != null)
+            {
+                PrintLoanInfo(prestamo);
+            }
             System.Console.WriteLine("Presione cualquier tecla para salir: ");
             Console.ReadKey();
         }
@@ -674,10 +682,13 @@ class Program
             Console.Clear();
             System.Console.WriteLine("=== Registrar devolución ===");
             System.Console.WriteLine("Marcando libro como disponible y cerrando préstamo...");
-            Prestamo prestamo = CreateTestLoan();
-            prestamo.Estado = EstadoPrestamo.Devuelto;
-            prestamo.FechaDevolucion = DateTime.Now;
-            PrintLoanInfo(prestamo);
+            Prestamo? prestamo = prestamoService.BuscarPorId(1);
+            if (prestamo != null)
+            {
+                prestamo.Estado = EstadoPrestamo.Devuelto;
+                prestamo.FechaDevolucion = DateTime.Now;
+                PrintLoanInfo(prestamo);
+            }
             System.Console.WriteLine("Presione cualquier tecla para salir: ");
             Console.ReadKey();
         }
@@ -687,8 +698,13 @@ class Program
             Console.Clear();
             System.Console.WriteLine("=== Eliminar préstamo ===");
             System.Console.WriteLine("Reglas sugeridas: solo eliminar préstamos cerrados o corregidos, nunca uno activo sin devolución.");
-            PrintLoanInfo(CreateTestLoan());
-            System.Console.WriteLine("Eliminando registro de préstamo (simulación)...");
+            Prestamo? prestamo = prestamoService.BuscarPorId(1);
+            if (prestamo != null)
+            {
+                PrintLoanInfo(prestamo);
+            }
+            bool eliminado = prestamoService.EliminarPrestamo(1);
+            System.Console.WriteLine(eliminado ? "Préstamo eliminado de la colección." : "No se eliminó: el préstamo está activo o no existe.");
             System.Console.WriteLine("Presione cualquier tecla para salir: ");
             Console.ReadKey();
         }
