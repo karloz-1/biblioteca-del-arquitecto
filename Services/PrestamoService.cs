@@ -30,7 +30,7 @@ public class PrestamoService
         List<Prestamo> resultado = new List<Prestamo>();
         foreach (Prestamo prestamo in prestamos)
         {
-            if (prestamo.Estado == EstadoPrestamo.Activo)
+            if (prestamo.Estado == EstadoPrestamo.Activo && !prestamo.EstaVencido())
             {
                 resultado.Add(prestamo);
             }
@@ -43,7 +43,8 @@ public class PrestamoService
         List<Prestamo> resultado = new List<Prestamo>();
         foreach (Prestamo prestamo in prestamos)
         {
-            if (prestamo.EstaVencido())
+            if (prestamo.Estado == EstadoPrestamo.Vencido ||
+                (prestamo.Estado == EstadoPrestamo.Activo && prestamo.EstaVencido()))
             {
                 resultado.Add(prestamo);
             }

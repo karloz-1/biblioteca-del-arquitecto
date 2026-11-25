@@ -58,6 +58,12 @@ class Program
         return 0; // Retorna 0 que caerá en el default (Opción inválida)
     }
 
+    static string ReadText(string message)
+    {
+        System.Console.WriteLine(message);
+        return Console.ReadLine() ?? string.Empty;
+    }
+
     static byte DisplayMenu(string title, IEnumerable<string> values)
     {
         Console.Clear();
@@ -87,21 +93,6 @@ class Program
         prestamoService.AgregarPrestamo(new Prestamo(1, "Ana Martínez", DateTime.Now.AddDays(-10), DateTime.Now.AddDays(-2)));
     }
 
-    static List<Libro> CreateTestBooks()
-    {
-        return libroService.ObtenerTodos();
-    }
-
-    static List<Usuario> CreateTestUsers()
-    {
-        return usuarioService.ObtenerTodos();
-    }
-
-    static Prestamo CreateTestLoan()
-    {
-        return prestamoService.ObtenerTodos()[0];
-    }
-
     static void PrintBookInfo(Libro libro)
     {
         System.Console.WriteLine(libro.ResumenCorto());
@@ -127,6 +118,26 @@ class Program
         System.Console.WriteLine($"Validación FechaDevolución: {prestamo.FechaDevolucion?.ToString("dd/MM/yyyy") ?? "null"}");
         System.Console.WriteLine($"Validación ¿Vencido?: {(prestamo.EstaVencido() ? "Sí" : "No")}");
         System.Console.WriteLine($"Validación Días transcurridos: {prestamo.DiasTranscurridos()}");
+    }
+
+    static void ShowArrayVsListComparison()
+    {
+        Libro[] librosArray = new Libro[]
+        {
+            new Libro(1, "Autor A", "Libro A"),
+            new Libro(2, "Autor B", "Libro B")
+        };
+        List<Libro> librosList = new List<Libro>
+        {
+            new Libro(1, "Autor A", "Libro A"),
+            new Libro(2, "Autor B", "Libro B")
+        };
+        librosList.Add(new Libro(3, "Autor C", "Libro C"));
+
+        System.Console.WriteLine("=== Comparación Array vs List ===");
+        System.Console.WriteLine($"Array (tamaño fijo): {librosArray.Length} elementos; no permite Add sin recrear el arreglo.");
+        System.Console.WriteLine($"List<T> (tamaño dinámico): {librosList.Count} elementos; permite Add y Remove en ejecución.");
+        System.Console.WriteLine("Conclusión: use array si la cantidad es fija y List<T> si la colección cambia.");
     }
 
     static void ExitRoutine()
@@ -773,29 +784,63 @@ class Program
 
             static void SearchByTitle()
             {
-                ShowSearchResult("Buscar libro por título", "Mostrando libros que coinciden con el título...");
+                Console.Clear();
+                System.Console.WriteLine("=== Buscar libro por título ===");
+                string titulo = ReadText("Ingrese el título a buscar: ");
+                ShowBooks(libroService.BuscarPorTitulo(titulo));
             }
 
             static void SearchByAuthor()
             {
-                ShowSearchResult("Buscar libro por autor", "Mostrando libros del autor indicado...");
+                Console.Clear();
+                System.Console.WriteLine("=== Buscar libro por autor ===");
+                string autor = ReadText("Ingrese el autor a buscar: ");
+                ShowBooks(libroService.BuscarPorAutor(autor));
             }
 
             static void SearchByIdIsbn()
             {
-                ShowSearchResult("Buscar libro por ID/ISBN", "Mostrando el libro que coincide con el ID/ISBN...");
+                Console.Clear();
+                System.Console.WriteLine("=== Buscar libro por ID/ISBN ===");
+                System.Console.WriteLine("Ingrese el ID/ISBN: ");
+                if (int.TryParse(Console.ReadLine(), out int id))
+                {
+                    Libro? libro = libroService.BuscarPorIsbn(id);
+                    if (libro != null)
+                    {
+                        PrintBookInfo(libro);
+                    }
+                    else
+                    {
+                        System.Console.WriteLine("No se encontró el libro.");
+                    }
+                }
+                else
+                {
+                    System.Console.WriteLine("ID/ISBN no válido.");
+                }
+                System.Console.WriteLine("Presione cualquier tecla para salir: ");
+                Console.ReadKey();
             }
 
             static void SearchByCategory()
             {
-                ShowSearchResult("Buscar libro por categoría", "Mostrando libros de la categoría indicada...");
+                Console.Clear();
+                System.Console.WriteLine("=== Buscar libro por categoría ===");
+                System.Console.WriteLine("La categoría aún no está modelada; se muestran los libros ordenados por título:");
+                ShowBooks(libroService.ObtenerOrdenadosPorTitulo());
             }
 
-            static void ShowSearchResult(string title, string message)
+            static void ShowBooks(List<Libro> resultados)
             {
-                Console.Clear();
-                System.Console.WriteLine($"=== {title} ===");
-                System.Console.WriteLine(message);
+                if (resultados.Count == 0)
+                {
+                    System.Console.WriteLine("No se encontraron libros.");
+                }
+                foreach (Libro libro in resultados)
+                {
+                    PrintBookInfo(libro);
+                }
                 System.Console.WriteLine("Presione cualquier tecla para salir: ");
                 Console.ReadKey();
             }
@@ -829,19 +874,47 @@ class Program
 
             static void SearchByName()
             {
-                ShowSearchResult("Buscar usuario por nombre", "Mostrando usuarios que coinciden con el nombre...");
+                Console.Clear();
+                System.Console.WriteLine("=== Buscar usuario por nombre ===");
+                string nombre = ReadText("Ingrese el nombre a buscar: ");
+                ShowUsers(usuarioService.BuscarPorNombre(nombre));
             }
 
             static void SearchByIdDocument()
             {
-                ShowSearchResult("Buscar usuario por ID/documento", "Mostrando el usuario que coincide con el documento...");
+                Console.Clear();
+                System.Console.WriteLine("=== Buscar usuario por ID/documento ===");
+                System.Console.WriteLine("Ingrese el documento: ");
+                if (int.TryParse(Console.ReadLine(), out int documento))
+                {
+                    Usuario? usuario = usuarioService.BuscarPorDocumento(documento);
+                    if (usuario != null)
+                    {
+                        PrintUserInfo(usuario);
+                    }
+                    else
+                    {
+                        System.Console.WriteLine("No se encontró el usuario.");
+                    }
+                }
+                else
+                {
+                    System.Console.WriteLine("Documento no válido.");
+                }
+                System.Console.WriteLine("Presione cualquier tecla para salir: ");
+                Console.ReadKey();
             }
 
-            static void ShowSearchResult(string title, string message)
+            static void ShowUsers(List<Usuario> resultados)
             {
-                Console.Clear();
-                System.Console.WriteLine($"=== {title} ===");
-                System.Console.WriteLine(message);
+                if (resultados.Count == 0)
+                {
+                    System.Console.WriteLine("No se encontraron usuarios.");
+                }
+                foreach (Usuario usuario in resultados)
+                {
+                    PrintUserInfo(usuario);
+                }
                 System.Console.WriteLine("Presione cualquier tecla para salir: ");
                 Console.ReadKey();
             }
@@ -883,9 +956,15 @@ class Program
             {
                 Console.Clear();
                 System.Console.WriteLine("=== Reporte de préstamos por usuario ===");
-                System.Console.WriteLine("Mostrando préstamos agrupados por usuario...");
-                PrintUserInfo(CreateTestUsers()[0]);
-                PrintLoanInfo(CreateTestLoan());
+                Usuario? usuario = usuarioService.BuscarPorDocumento(1012345);
+                if (usuario != null)
+                {
+                    PrintUserInfo(usuario);
+                }
+                foreach (Prestamo prestamo in prestamoService.ObtenerActivos())
+                {
+                    PrintLoanInfo(prestamo);
+                }
                 System.Console.WriteLine("Presione cualquier tecla para salir: ");
                 Console.ReadKey();
             }
@@ -894,9 +973,15 @@ class Program
             {
                 Console.Clear();
                 System.Console.WriteLine("=== Reporte de préstamos por libro ===");
-                System.Console.WriteLine("Mostrando préstamos agrupados por libro...");
-                PrintBookInfo(CreateTestBooks()[0]);
-                PrintLoanInfo(CreateTestLoan());
+                Libro? libro = libroService.BuscarPorId(1);
+                if (libro != null)
+                {
+                    PrintBookInfo(libro);
+                }
+                foreach (Prestamo prestamo in prestamoService.ObtenerOrdenadosPorFechaLimite())
+                {
+                    PrintLoanInfo(prestamo);
+                }
                 System.Console.WriteLine("Presione cualquier tecla para salir: ");
                 Console.ReadKey();
             }
@@ -905,8 +990,10 @@ class Program
             {
                 Console.Clear();
                 System.Console.WriteLine("=== Reporte de préstamos vencidos ===");
-                System.Console.WriteLine("Mostrando préstamos con fecha de vencimiento superada...");
-                PrintLoanInfo(CreateTestLoan());
+                foreach (Prestamo prestamo in prestamoService.ObtenerVencidos())
+                {
+                    PrintLoanInfo(prestamo);
+                }
                 System.Console.WriteLine("Presione cualquier tecla para salir: ");
                 Console.ReadKey();
             }
@@ -915,10 +1002,18 @@ class Program
             {
                 Console.Clear();
                 System.Console.WriteLine("=== Resumen general ===");
-                System.Console.WriteLine($"Libros de prueba: {CreateTestBooks().Count}");
-                System.Console.WriteLine($"Usuarios de prueba: {CreateTestUsers().Count}");
-                System.Console.WriteLine("Préstamos de prueba: 1");
-                PrintLoanInfo(CreateTestLoan());
+                System.Console.WriteLine($"Total de libros: {libroService.TotalLibros()}");
+                System.Console.WriteLine($"Libros disponibles: {libroService.LibrosDisponibles()}");
+                System.Console.WriteLine($"Libros prestados: {libroService.LibrosPrestados()}");
+                System.Console.WriteLine($"Total de usuarios: {usuarioService.TotalUsuarios()}");
+                System.Console.WriteLine($"Usuarios activos: {usuarioService.UsuariosActivos()}");
+                System.Console.WriteLine($"Usuarios inactivos: {usuarioService.UsuariosInactivos()}");
+                System.Console.WriteLine($"Total de préstamos: {prestamoService.TotalPrestamos()}");
+                System.Console.WriteLine($"Préstamos activos: {prestamoService.PrestamosActivos()}");
+                System.Console.WriteLine($"Préstamos vencidos: {prestamoService.PrestamosVencidos()}");
+                System.Console.WriteLine($"Préstamos devueltos: {prestamoService.PrestamosDevueltos()}");
+                System.Console.WriteLine($"Promedio de días de préstamo: {prestamoService.PromedioDiasPrestamo():F1}");
+                ShowArrayVsListComparison();
                 System.Console.WriteLine("Presione cualquier tecla para salir: ");
                 Console.ReadKey();
             }
