@@ -193,8 +193,10 @@ class Program
         {
             Console.Clear();
             System.Console.WriteLine("=== Registrar Libro ===");
-            System.Console.WriteLine("Registrando libro (simulación sin persistencia)...");
-            PrintBookInfo(CreateTestBooks()[0]);
+            System.Console.WriteLine("Registrando libro en la colección del servicio...");
+            Libro libro = new Libro(libroService.TotalLibros() + 1, "Autor de prueba", "Libro de prueba");
+            libroService.AgregarLibro(libro);
+            PrintBookInfo(libro);
             System.Console.WriteLine("Presione cualquier tecla para salir: ");
             Console.ReadKey();
         }
@@ -234,7 +236,7 @@ class Program
                 Console.Clear();
                 System.Console.WriteLine("=== Mostrar todos los libros ===");
                 System.Console.WriteLine("Mostrando todos los libros...");
-                foreach (Libro libro in CreateTestBooks())
+                foreach (Libro libro in libroService.ObtenerTodos())
                 {
                     PrintBookInfo(libro);
                 }
@@ -247,14 +249,9 @@ class Program
                 Console.Clear();
                 System.Console.WriteLine("=== Mostrar todos los libros disponibles ===");
                 System.Console.WriteLine("Mostrando libros disponibles...");
-                List<Libro> libros = CreateTestBooks();
-                libros[1].Disponible = false;
-                foreach (Libro libro in libros)
+                foreach (Libro libro in libroService.ObtenerDisponibles())
                 {
-                    if (libro.Disponible)
-                    {
-                        PrintBookInfo(libro);
-                    }
+                    PrintBookInfo(libro);
                 }
                 System.Console.WriteLine("Presione cualquier tecla para salir: ");
                 Console.ReadKey();
@@ -265,14 +262,9 @@ class Program
                 Console.Clear();
                 System.Console.WriteLine("=== Mostrar libros prestados ===");
                 System.Console.WriteLine("Mostrando libros prestados...");
-                List<Libro> libros = CreateTestBooks();
-                libros[1].Disponible = false;
-                foreach (Libro libro in libros)
+                foreach (Libro libro in libroService.ObtenerPrestados())
                 {
-                    if (!libro.Disponible)
-                    {
-                        PrintBookInfo(libro);
-                    }
+                    PrintBookInfo(libro);
                 }
                 System.Console.WriteLine("Presione cualquier tecla para salir: ");
                 Console.ReadKey();
@@ -284,7 +276,11 @@ class Program
             Console.Clear();
             System.Console.WriteLine("=== Ver detalles del libro ===");
             System.Console.WriteLine("Mostrando detalles del libro (por ID/ISBN)...");
-            PrintBookInfo(CreateTestBooks()[0]);
+            Libro? libro = libroService.BuscarPorId(1);
+            if (libro != null)
+            {
+                PrintBookInfo(libro);
+            }
             System.Console.WriteLine("Presione cualquier tecla para salir: ");
             Console.ReadKey();
         }
@@ -324,9 +320,12 @@ class Program
                 Console.Clear();
                 System.Console.WriteLine("=== Editar titulo del Libro ===");
                 System.Console.WriteLine("Editando titulo del Libro...");
-                Libro libro = CreateTestBooks()[0];
-                libro.NombreLibro = "Cien años de soledad (edición revisada)";
-                PrintBookInfo(libro);
+                Libro? libro = libroService.BuscarPorId(1);
+                if (libro != null)
+                {
+                    libro.NombreLibro = "Cien años de soledad (edición revisada)";
+                    PrintBookInfo(libro);
+                }
                 System.Console.WriteLine("Presione cualquier tecla para salir: ");
                 Console.ReadKey();
             }
@@ -335,9 +334,12 @@ class Program
                 Console.Clear();
                 System.Console.WriteLine("=== Editar autor del Libro ===");
                 System.Console.WriteLine("Editando autor del Libro...");
-                Libro libro = CreateTestBooks()[0];
-                libro.NombreAutor = "Gabriel García Márquez (edición conmemorativa)";
-                PrintBookInfo(libro);
+                Libro? libro = libroService.BuscarPorId(1);
+                if (libro != null)
+                {
+                    libro.NombreAutor = "Gabriel García Márquez (edición conmemorativa)";
+                    PrintBookInfo(libro);
+                }
                 System.Console.WriteLine("Presione cualquier tecla para salir: ");
                 Console.ReadKey();
             }
@@ -346,7 +348,11 @@ class Program
                 Console.Clear();
                 System.Console.WriteLine("=== Editar año / categoría del Libro ===");
                 System.Console.WriteLine("Editando año / categoría del Libro...");
-                PrintBookInfo(CreateTestBooks()[0]);
+                Libro? libro = libroService.BuscarPorId(1);
+                if (libro != null)
+                {
+                    PrintBookInfo(libro);
+                }
                 System.Console.WriteLine("Presione cualquier tecla para salir: ");
                 Console.ReadKey();
             }
@@ -357,10 +363,13 @@ class Program
             Console.Clear();
             System.Console.WriteLine("=== Eliminar Libro ===");
             System.Console.WriteLine("Validando que no esté prestado: no se permite eliminar un libro prestado...");
-            List<Libro> libros = CreateTestBooks();
-            libros[1].Disponible = false;
-            PrintBookInfo(libros[1]);
-            System.Console.WriteLine("Eliminando libro (simulación)...");
+            Libro? libro = libroService.BuscarPorId(2);
+            if (libro != null)
+            {
+                PrintBookInfo(libro);
+            }
+            bool eliminado = libroService.EliminarLibro(2);
+            System.Console.WriteLine(eliminado ? "Libro eliminado de la colección." : "No se eliminó: el libro está prestado o no existe.");
             System.Console.WriteLine("Presione cualquier tecla para salir: ");
             Console.ReadKey();
         }
