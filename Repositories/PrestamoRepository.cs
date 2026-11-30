@@ -116,7 +116,10 @@ public class PrestamoRepository : IPrestamoRepository
         using SqliteConnection connection = _database.GetConnection();
         using SqliteCommand command = connection.CreateCommand();
 
-        command.CommandText = "SELECT COUNT(*) FROM prestamos WHERE estado = 'Activo';";
+        command.CommandText = @"
+            SELECT COUNT(*) FROM prestamos
+            WHERE estado = 'Activo' AND datetime(fecha_limite) >= datetime('now');
+        ";
         return Convert.ToInt32(command.ExecuteScalar());
     }
 

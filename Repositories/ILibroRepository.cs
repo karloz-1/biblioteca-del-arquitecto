@@ -7,4 +7,5 @@ public interface ILibroRepository
     Libro? ObtenerPorId(long id);
     bool Actualizar(Libro libro);
     bool Eliminar(long id);
+    int ContarLibros();
 }

@@ -1,66 +1,71 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 public class LibroService
 {
-    private List<Libro> libros = new List<Libro>();
+    private readonly ILibroRepository _repositorio;
 
-    public void AgregarLibro(Libro libro)
+    public LibroService(ILibroRepository repositorio)
     {
-        libros.Add(libro);
+        _repositorio = repositorio;
+    }
+
+    public long CrearLibro(Libro libro)
+    {
+        ValidarTexto(libro.NombreLibro, "El título");
+        ValidarTexto(libro.NombreAutor, "El autor");
+        return _repositorio.Crear(libro);
+    }
+
+    public bool ActualizarLibro(int id, string titulo, string autor)
+    {
+        ValidarTexto(titulo, "El título");
+        ValidarTexto(autor, "El autor");
+
+        Libro? libro = BuscarPorId(id);
+        if (libro == null)
+        {
+            return false;
+        }
+
+        libro.NombreLibro = titulo;
+        libro.NombreAutor = autor;
+        return _repositorio.Actualizar(libro);
     }
 
     public bool EliminarLibro(int id)
     {
         Libro? libro = BuscarPorId(id);
-        if (libro == null || !libro.Disponible)
+        if (libro == null)
         {
             return false;
         }
-        return libros.Remove(libro);
+        if (!libro.Disponible)
+        {
+            throw new LibroNoDisponibleException("No se puede eliminar un libro que está prestado.");
+        }
+        return _repositorio.Eliminar(id);
     }
 
-    public List<Libro> ObtenerTodos()
+    public IReadOnlyList<Libro> ObtenerTodos()
     {
-        return new List<Libro>(libros);
+        return _repositorio.ObtenerTodos();
     }
 
     public List<Libro> ObtenerDisponibles()
     {
-        List<Libro> resultado = new List<Libro>();
-        foreach (Libro libro in libros)
-        {
-            if (libro.Disponible)
-            {
-                resultado.Add(libro);
-            }
-        }
-        return resultado;
+        return ObtenerTodos().Where(libro => libro.Disponible).ToList();
     }
 
     public List<Libro> ObtenerPrestados()
     {
-        List<Libro> resultado = new List<Libro>();
-        foreach (Libro libro in libros)
-        {
-            if (!libro.Disponible)
-            {
-                resultado.Add(libro);
-            }
-        }
-        return resultado;
+        return ObtenerTodos().Where(libro => !libro.Disponible).ToList();
     }
 
     public Libro? BuscarPorId(int id)
     {
-        foreach (Libro libro in libros)
-        {
-            if (libro.Id == id)
-            {
-                return libro;
-            }
-        }
-        return null;
+        return _repositorio.ObtenerPorId(id);
     }
 
     public Libro? BuscarPorIsbn(int isbn)
@@ -70,40 +75,28 @@ public class LibroService
 
     public List<Libro> BuscarPorTitulo(string titulo)
     {
-        List<Libro> resultado = new List<Libro>();
-        foreach (Libro libro in libros)
-        {
-            if (libro.NombreLibro.IndexOf(titulo, StringComparison.OrdinalIgnoreCase) >= 0)
-            {
-                resultado.Add(libro);
-            }
-        }
-        return resultado;
+        return ObtenerTodos()
+            .Where(libro => libro.NombreLibro.IndexOf(titulo, StringComparison.OrdinalIgnoreCase) >= 0)
+            .ToList();
     }
 
     public List<Libro> BuscarPorAutor(string autor)
     {
-        List<Libro> resultado = new List<Libro>();
-        foreach (Libro libro in libros)
-        {
-            if (libro.NombreAutor.IndexOf(autor, StringComparison.OrdinalIgnoreCase) >= 0)
-            {
-                resultado.Add(libro);
-            }
-        }
-        return resultado;
+        return ObtenerTodos()
+            .Where(libro => libro.NombreAutor.IndexOf(autor, StringComparison.OrdinalIgnoreCase) >= 0)
+            .ToList();
     }
 
     public List<Libro> ObtenerOrdenadosPorTitulo()
     {
-        List<Libro> ordenados = ObtenerTodos();
-        ordenados.Sort((a, b) => string.Compare(a.NombreLibro, b.NombreLibro, StringComparison.OrdinalIgnoreCase));
-        return ordenados;
+        return ObtenerTodos()
+            .OrderBy(libro => libro.NombreLibro, StringComparer.OrdinalIgnoreCase)
+            .ToList();
     }
 
     public int TotalLibros()
     {
-        return libros.Count;
+        return _repositorio.ContarLibros();
     }
 
     public int LibrosDisponibles()
@@ -114,5 +107,13 @@ public class LibroService
     public int LibrosPrestados()
     {
         return ObtenerPrestados().Count;
+    }
+
+    private static void ValidarTexto(string valor, string nombreCampo)
+    {
+        if (string.IsNullOrWhiteSpace(valor))
+        {
+            throw new DatosInvalidosException($"{nombreCampo} no puede estar vacío.");
+        }
     }
 }
