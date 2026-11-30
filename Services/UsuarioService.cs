@@ -1,92 +1,102 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 public class UsuarioService
 {
-    private List<Usuario> usuarios = new List<Usuario>();
+    private readonly IUsuarioRepository _repositorio;
 
-    public void AgregarUsuario(Usuario usuario)
+    public UsuarioService(IUsuarioRepository repositorio)
     {
-        usuarios.Add(usuario);
+        _repositorio = repositorio;
+    }
+
+    public long CrearUsuario(Usuario usuario)
+    {
+        if (usuario.Documento <= 0)
+        {
+            throw new DatosInvalidosException("El documento debe ser mayor que cero.");
+        }
+        ValidarTexto(usuario.NombreUsuario, "El nombre");
+        ValidarTexto(usuario.ApellidoUsuario, "El apellido");
+        if (usuario.EdadUsuario > 120)
+        {
+            throw new DatosInvalidosException("La edad no es válida.");
+        }
+        return _repositorio.Crear(usuario);
+    }
+
+    public bool ActualizarUsuario(Usuario usuario)
+    {
+        ValidarTexto(usuario.NombreUsuario, "El nombre");
+        ValidarTexto(usuario.ApellidoUsuario, "El apellido");
+        return _repositorio.Actualizar(usuario);
+    }
+
+    public bool CambiarEstadoUsuario(int documento, bool activo)
+    {
+        Usuario? usuario = BuscarPorDocumento(documento);
+        if (usuario == null)
+        {
+            return false;
+        }
+        usuario.Activo = activo;
+        return _repositorio.Actualizar(usuario);
     }
 
     public bool EliminarUsuario(int documento)
     {
         Usuario? usuario = BuscarPorDocumento(documento);
-        if (usuario == null || usuario.Activo)
+        if (usuario == null)
         {
             return false;
         }
-        return usuarios.Remove(usuario);
+        if (usuario.Activo)
+        {
+            throw new DatosInvalidosException("No se puede eliminar un usuario activo.");
+        }
+        return _repositorio.Eliminar(documento);
     }
 
-    public List<Usuario> ObtenerTodos()
+    public IReadOnlyList<Usuario> ObtenerTodos()
     {
-        return new List<Usuario>(usuarios);
+        return _repositorio.ObtenerTodos();
     }
 
     public List<Usuario> ObtenerActivos()
     {
-        List<Usuario> resultado = new List<Usuario>();
-        foreach (Usuario usuario in usuarios)
-        {
-            if (usuario.Activo)
-            {
-                resultado.Add(usuario);
-            }
-        }
-        return resultado;
+        return ObtenerTodos().Where(usuario => usuario.Activo).ToList();
     }
 
     public List<Usuario> ObtenerInactivos()
     {
-        List<Usuario> resultado = new List<Usuario>();
-        foreach (Usuario usuario in usuarios)
-        {
-            if (!usuario.Activo)
-            {
-                resultado.Add(usuario);
-            }
-        }
-        return resultado;
+        return ObtenerTodos().Where(usuario => !usuario.Activo).ToList();
     }
 
     public Usuario? BuscarPorDocumento(int documento)
     {
-        foreach (Usuario usuario in usuarios)
-        {
-            if (usuario.Documento == documento)
-            {
-                return usuario;
-            }
-        }
-        return null;
+        return _repositorio.ObtenerPorId(documento);
     }
 
     public List<Usuario> BuscarPorNombre(string nombre)
     {
-        List<Usuario> resultado = new List<Usuario>();
-        foreach (Usuario usuario in usuarios)
-        {
-            if (usuario.NombreUsuario.IndexOf(nombre, StringComparison.OrdinalIgnoreCase) >= 0 ||
+        return ObtenerTodos()
+            .Where(usuario =>
+                usuario.NombreUsuario.IndexOf(nombre, StringComparison.OrdinalIgnoreCase) >= 0 ||
                 usuario.ApellidoUsuario.IndexOf(nombre, StringComparison.OrdinalIgnoreCase) >= 0)
-            {
-                resultado.Add(usuario);
-            }
-        }
-        return resultado;
+            .ToList();
     }
 
     public List<Usuario> ObtenerOrdenadosPorNombre()
     {
-        List<Usuario> ordenados = ObtenerTodos();
-        ordenados.Sort((a, b) => string.Compare(a.NombreUsuario, b.NombreUsuario, StringComparison.OrdinalIgnoreCase));
-        return ordenados;
+        return ObtenerTodos()
+            .OrderBy(usuario => usuario.NombreUsuario, StringComparer.OrdinalIgnoreCase)
+            .ToList();
     }
 
     public int TotalUsuarios()
     {
-        return usuarios.Count;
+        return ObtenerTodos().Count;
     }
 
     public int UsuariosActivos()
@@ -97,5 +107,13 @@ public class UsuarioService
     public int UsuariosInactivos()
     {
         return ObtenerInactivos().Count;
+    }
+
+    private static void ValidarTexto(string valor, string nombreCampo)
+    {
+        if (string.IsNullOrWhiteSpace(valor))
+        {
+            throw new DatosInvalidosException($"{nombreCampo} no puede estar vacío.");
+        }
     }
 }

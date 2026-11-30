@@ -1,16 +1,30 @@
 ﻿using System;
 using System.Collections.Generic;
+using Microsoft.Data.Sqlite;
 
 class Program
 {
-    static readonly LibroService libroService = new LibroService();
-    static readonly UsuarioService usuarioService = new UsuarioService();
-    static readonly PrestamoService prestamoService = new PrestamoService();
+    static Database database = null!;
+    static LibroService libroService = null!;
+    static UsuarioService usuarioService = null!;
+    static PrestamoService prestamoService = null!;
 
     static void Main(string[] args)
     {
+        database = new Database();
+        database.Initialize();
+
+        ILibroRepository libroRepository = new LibroRepository(database);
+        IUsuarioRepository usuarioRepository = new UsuarioRepository(database);
+        IPrestamoRepository prestamoRepository = new PrestamoRepository(database);
+
+        libroService = new LibroService(libroRepository);
+        usuarioService = new UsuarioService(usuarioRepository);
+        prestamoService = new PrestamoService(prestamoRepository, libroRepository, usuarioRepository);
+
         System.Console.WriteLine("Bienvenido a la biblioteca del arquitecto");
-        SeedServices();
+        System.Console.WriteLine($"Base de datos: {database.RutaBaseDatos}");
+
         byte exitNumber;
         byte userOption;
         do
@@ -50,18 +64,38 @@ class Program
     static byte ReadOption()
     {
         System.Console.WriteLine("Ingrese el número de la opción que desee: ");
-        // Se maneja un TryParse básico para evitar caídas si el usuario ingresa letras en lugar de números.
         if (byte.TryParse(Console.ReadLine(), out byte userOption))
         {
             return userOption;
         }
-        return 0; // Retorna 0 que caerá en el default (Opción inválida)
+        return 0;
     }
 
     static string ReadText(string message)
     {
         System.Console.WriteLine(message);
         return Console.ReadLine() ?? string.Empty;
+    }
+
+    static int ReadInt(string message)
+    {
+        if (!string.IsNullOrEmpty(message))
+        {
+            System.Console.WriteLine(message);
+        }
+        while (true)
+        {
+            string? entrada = Console.ReadLine();
+            if (entrada == null)
+            {
+                return 0;
+            }
+            if (int.TryParse(entrada, out int valor))
+            {
+                return valor;
+            }
+            System.Console.WriteLine("Valor no válido, intente de nuevo.");
+        }
     }
 
     static byte DisplayMenu(string title, IEnumerable<string> values)
@@ -79,18 +113,43 @@ class Program
         return i;
     }
 
-    static void SeedServices()
+    static void Ejecutar(Action accion)
     {
-        libroService.AgregarLibro(new Libro(1, "Gabriel García Márquez", "Cien años de soledad"));
+        try
+        {
+            accion();
+        }
+        catch (DatosDuplicadosException ex)
+        {
+            System.Console.WriteLine(ex.Message);
+        }
+        catch (DatosInvalidosException ex)
+        {
+            System.Console.WriteLine(ex.Message);
+        }
+        catch (LibroNoDisponibleException ex)
+        {
+            System.Console.WriteLine(ex.Message);
+        }
+        catch (UsuarioInactivoException ex)
+        {
+            System.Console.WriteLine(ex.Message);
+        }
+        catch (PrestamoNoCerradoException ex)
+        {
+            System.Console.WriteLine(ex.Message);
+        }
+        catch (SqliteException ex)
+        {
+            System.Console.WriteLine($"Error de base de datos: {ex.Message}");
+        }
+        catch (Exception ex)
+        {
+            System.Console.WriteLine($"No se pudo completar la operación: {ex.Message}");
+        }
 
-        Libro libroPrestado = new Libro(2, "Jorge Luis Borges", "El Aleph");
-        libroPrestado.Disponible = false;
-        libroService.AgregarLibro(libroPrestado);
-
-        usuarioService.AgregarUsuario(new Usuario(1012345, "Ana", "Martínez", 28));
-        usuarioService.AgregarUsuario(new Usuario(2078901, "Luis", "Ramírez", 34));
-
-        prestamoService.AgregarPrestamo(new Prestamo(1, "Ana Martínez", DateTime.Now.AddDays(-10), DateTime.Now.AddDays(-2)));
+        System.Console.WriteLine("Presione cualquier tecla para continuar...");
+        Console.ReadKey();
     }
 
     static void PrintBookInfo(Libro libro)
@@ -113,6 +172,48 @@ class Program
         System.Console.WriteLine($"Validación FechaDevolución: {prestamo.FechaDevolucion?.ToString("dd/MM/yyyy") ?? "null"}");
         System.Console.WriteLine($"Validación ¿Vencido?: {(prestamo.EstaVencido() ? "Sí" : "No")}");
         System.Console.WriteLine($"Validación Días transcurridos: {prestamo.DiasTranscurridos()}");
+    }
+
+    static void MostrarLibros(IEnumerable<Libro> libros)
+    {
+        bool hayLibros = false;
+        foreach (Libro libro in libros)
+        {
+            PrintBookInfo(libro);
+            hayLibros = true;
+        }
+        if (!hayLibros)
+        {
+            System.Console.WriteLine("No hay libros para mostrar.");
+        }
+    }
+
+    static void MostrarUsuarios(IEnumerable<Usuario> usuarios)
+    {
+        bool hayUsuarios = false;
+        foreach (Usuario usuario in usuarios)
+        {
+            PrintUserInfo(usuario);
+            hayUsuarios = true;
+        }
+        if (!hayUsuarios)
+        {
+            System.Console.WriteLine("No hay usuarios para mostrar.");
+        }
+    }
+
+    static void MostrarPrestamos(IEnumerable<Prestamo> prestamos)
+    {
+        bool hayPrestamos = false;
+        foreach (Prestamo prestamo in prestamos)
+        {
+            PrintLoanInfo(prestamo);
+            hayPrestamos = true;
+        }
+        if (!hayPrestamos)
+        {
+            System.Console.WriteLine("No hay préstamos para mostrar.");
+        }
     }
 
     static void ShowArrayVsListComparison()
@@ -151,12 +252,11 @@ class Program
         string? answer = Console.ReadLine()?.Trim().ToUpper();
         if (answer == "S")
         {
-            System.Console.WriteLine("Guardando datos...");
-            System.Console.WriteLine("Datos guardados exitosamente.");
+            System.Console.WriteLine("Los datos ya están guardados en SQLite.");
         }
         else
         {
-            System.Console.WriteLine("Saliendo sin guardar cambios.");
+            System.Console.WriteLine("Los datos permanecen guardados en SQLite.");
         }
     }
 
@@ -199,33 +299,50 @@ class Program
         {
             Console.Clear();
             System.Console.WriteLine("=== Registrar Libro ===");
-            System.Console.WriteLine("Registrando libro en la colección del servicio...");
-            Libro libro = new Libro(libroService.TotalLibros() + 1, "Autor de prueba", "Libro de prueba");
-            libroService.AgregarLibro(libro);
-            PrintBookInfo(libro);
-            System.Console.WriteLine("Presione cualquier tecla para salir: ");
-            Console.ReadKey();
+            Ejecutar(() =>
+            {
+                string autor = ReadText("Ingrese el autor: ");
+                string titulo = ReadText("Ingrese el título: ");
+                Libro libro = new Libro(0, autor, titulo);
+                libro.Id = (int)libroService.CrearLibro(libro);
+                System.Console.WriteLine("Libro registrado en la base de datos.");
+                PrintBookInfo(libro);
+            });
         }
 
         static void ListBooks()
         {
             byte exitNumber;
             byte userOption;
-
             do
             {
-                exitNumber = DisplayMenu("Listar libros", new List<string> { "Listar todos", "Listar Disponibles", "Listar Prestados" });
+                exitNumber = DisplayMenu("Listar libros", new List<string> { "Todos", "Disponibles", "Prestados" });
                 userOption = ReadOption();
                 switch (userOption)
                 {
                     case 1:
-                        ListAllBooks();
+                        Ejecutar(() =>
+                        {
+                            Console.Clear();
+                            System.Console.WriteLine("=== Mostrar todos los libros ===");
+                            MostrarLibros(libroService.ObtenerTodos());
+                        });
                         break;
                     case 2:
-                        ListAvailableBooks();
+                        Ejecutar(() =>
+                        {
+                            Console.Clear();
+                            System.Console.WriteLine("=== Mostrar libros disponibles ===");
+                            MostrarLibros(libroService.ObtenerDisponibles());
+                        });
                         break;
                     case 3:
-                        ListBorrowedBooks();
+                        Ejecutar(() =>
+                        {
+                            Console.Clear();
+                            System.Console.WriteLine("=== Mostrar libros prestados ===");
+                            MostrarLibros(libroService.ObtenerPrestados());
+                        });
                         break;
                     case 4:
                         break;
@@ -236,66 +353,32 @@ class Program
                         break;
                 }
             } while (userOption != exitNumber);
-
-            static void ListAllBooks()
-            {
-                Console.Clear();
-                System.Console.WriteLine("=== Mostrar todos los libros ===");
-                System.Console.WriteLine("Mostrando todos los libros...");
-                foreach (Libro libro in libroService.ObtenerTodos())
-                {
-                    PrintBookInfo(libro);
-                }
-                System.Console.WriteLine("Presione cualquier tecla para salir: ");
-                Console.ReadKey();
-            }
-
-            static void ListAvailableBooks()
-            {
-                Console.Clear();
-                System.Console.WriteLine("=== Mostrar todos los libros disponibles ===");
-                System.Console.WriteLine("Mostrando libros disponibles...");
-                foreach (Libro libro in libroService.ObtenerDisponibles())
-                {
-                    PrintBookInfo(libro);
-                }
-                System.Console.WriteLine("Presione cualquier tecla para salir: ");
-                Console.ReadKey();
-            }
-
-            static void ListBorrowedBooks()
-            {
-                Console.Clear();
-                System.Console.WriteLine("=== Mostrar libros prestados ===");
-                System.Console.WriteLine("Mostrando libros prestados...");
-                foreach (Libro libro in libroService.ObtenerPrestados())
-                {
-                    PrintBookInfo(libro);
-                }
-                System.Console.WriteLine("Presione cualquier tecla para salir: ");
-                Console.ReadKey();
-            }
         }
 
         static void SeeBookDetails()
         {
             Console.Clear();
-            System.Console.WriteLine("=== Ver detalles del libro ===");
-            System.Console.WriteLine("Mostrando detalles del libro (por ID/ISBN)...");
-            Libro? libro = libroService.BuscarPorId(1);
-            if (libro != null)
+            System.Console.WriteLine("=== Ver detalle de libro ===");
+            Ejecutar(() =>
             {
-                PrintBookInfo(libro);
-            }
-            System.Console.WriteLine("Presione cualquier tecla para salir: ");
-            Console.ReadKey();
+                System.Console.WriteLine("Ingrese el ID del libro: ");
+                int id = ReadInt("");
+                Libro? libro = libroService.BuscarPorId(id);
+                if (libro == null)
+                {
+                    System.Console.WriteLine("No se encontró el libro.");
+                }
+                else
+                {
+                    PrintBookInfo(libro);
+                }
+            });
         }
 
         static void UpdateBook()
         {
             byte exitNumber;
             byte userOption;
-
             do
             {
                 exitNumber = DisplayMenu("Actualizar libro", new List<string> { "Editar título", "Editar autor", "Editar año / categoría" });
@@ -324,60 +407,77 @@ class Program
             static void EditBookTitle()
             {
                 Console.Clear();
-                System.Console.WriteLine("=== Editar titulo del Libro ===");
-                System.Console.WriteLine("Editando titulo del Libro...");
-                Libro? libro = libroService.BuscarPorId(1);
-                if (libro != null)
+                System.Console.WriteLine("=== Editar título del Libro ===");
+                Ejecutar(() =>
                 {
-                    libro.NombreLibro = "Cien años de soledad (edición revisada)";
-                    PrintBookInfo(libro);
-                }
-                System.Console.WriteLine("Presione cualquier tecla para salir: ");
-                Console.ReadKey();
+                    System.Console.WriteLine("Ingrese el ID del libro: ");
+                    int id = ReadInt("");
+                    Libro? libro = libroService.BuscarPorId(id);
+                    if (libro == null)
+                    {
+                        System.Console.WriteLine("No se encontró el libro.");
+                        return;
+                    }
+                    string titulo = ReadText("Ingrese el nuevo título: ");
+                    if (libroService.ActualizarLibro(id, titulo, libro.NombreAutor))
+                    {
+                        System.Console.WriteLine("Título actualizado en la base de datos.");
+                        PrintBookInfo(libroService.BuscarPorId(id)!);
+                    }
+                });
             }
+
             static void EditBookAuthor()
             {
                 Console.Clear();
                 System.Console.WriteLine("=== Editar autor del Libro ===");
-                System.Console.WriteLine("Editando autor del Libro...");
-                Libro? libro = libroService.BuscarPorId(1);
-                if (libro != null)
+                Ejecutar(() =>
                 {
-                    libro.NombreAutor = "Gabriel García Márquez (edición conmemorativa)";
-                    PrintBookInfo(libro);
-                }
-                System.Console.WriteLine("Presione cualquier tecla para salir: ");
-                Console.ReadKey();
+                    System.Console.WriteLine("Ingrese el ID del libro: ");
+                    int id = ReadInt("");
+                    Libro? libro = libroService.BuscarPorId(id);
+                    if (libro == null)
+                    {
+                        System.Console.WriteLine("No se encontró el libro.");
+                        return;
+                    }
+                    string autor = ReadText("Ingrese el nuevo autor: ");
+                    if (libroService.ActualizarLibro(id, libro.NombreLibro, autor))
+                    {
+                        System.Console.WriteLine("Autor actualizado en la base de datos.");
+                        PrintBookInfo(libroService.BuscarPorId(id)!);
+                    }
+                });
             }
+
             static void EditBookYearCategory()
             {
                 Console.Clear();
                 System.Console.WriteLine("=== Editar año / categoría del Libro ===");
-                System.Console.WriteLine("Editando año / categoría del Libro...");
-                Libro? libro = libroService.BuscarPorId(1);
-                if (libro != null)
+                Ejecutar(() =>
                 {
-                    PrintBookInfo(libro);
-                }
-                System.Console.WriteLine("Presione cualquier tecla para salir: ");
-                Console.ReadKey();
+                    System.Console.WriteLine("El año se registra automáticamente y la categoría aún no está modelada.");
+                });
             }
         }
 
         static void DeleteBook()
         {
             Console.Clear();
-            System.Console.WriteLine("=== Eliminar Libro ===");
-            System.Console.WriteLine("Validando que no esté prestado: no se permite eliminar un libro prestado...");
-            Libro? libro = libroService.BuscarPorId(2);
-            if (libro != null)
+            System.Console.WriteLine("=== Eliminar libro ===");
+            Ejecutar(() =>
             {
-                PrintBookInfo(libro);
-            }
-            bool eliminado = libroService.EliminarLibro(2);
-            System.Console.WriteLine(eliminado ? "Libro eliminado de la colección." : "No se eliminó: el libro está prestado o no existe.");
-            System.Console.WriteLine("Presione cualquier tecla para salir: ");
-            Console.ReadKey();
+                System.Console.WriteLine("Ingrese el ID del libro: ");
+                int id = ReadInt("");
+                if (libroService.EliminarLibro(id))
+                {
+                    System.Console.WriteLine("Libro eliminado de la base de datos.");
+                }
+                else
+                {
+                    System.Console.WriteLine("No se encontró el libro.");
+                }
+            });
         }
     }
 
@@ -420,46 +520,53 @@ class Program
         {
             Console.Clear();
             System.Console.WriteLine("=== Registrar Usuario ===");
-            System.Console.WriteLine("Registrando usuario en la colección del servicio...");
-            Usuario usuario = new Usuario(3012345 + usuarioService.TotalUsuarios(), "Nuevo", "Usuario", 20);
-            usuarioService.AgregarUsuario(usuario);
-            PrintUserInfo(usuario);
-            System.Console.WriteLine("Presione cualquier tecla para salir: ");
-            Console.ReadKey();
+            Ejecutar(() =>
+            {
+                System.Console.WriteLine("Ingrese el documento: ");
+                int documento = ReadInt("");
+                string nombre = ReadText("Ingrese el nombre: ");
+                string apellido = ReadText("Ingrese el apellido: ");
+                System.Console.WriteLine("Ingrese la edad: ");
+                byte edad = Convert.ToByte(ReadInt(""));
+
+                Usuario usuario = new Usuario(documento, nombre, apellido, edad);
+                usuarioService.CrearUsuario(usuario);
+                System.Console.WriteLine("Usuario registrado en la base de datos.");
+                PrintUserInfo(usuario);
+            });
         }
 
         static void ListUsers()
         {
             Console.Clear();
-            System.Console.WriteLine("=== Listar Usuarios ===");
-            System.Console.WriteLine("Mostrando lista de usuarios...");
-            foreach (Usuario usuario in usuarioService.ObtenerTodos())
-            {
-                PrintUserInfo(usuario);
-            }
-            System.Console.WriteLine("Presione cualquier tecla para salir: ");
-            Console.ReadKey();
+            System.Console.WriteLine("=== Lista de usuarios ===");
+            Ejecutar(() => MostrarUsuarios(usuarioService.ObtenerTodos()));
         }
 
         static void SeeUserDetails()
         {
             Console.Clear();
-            System.Console.WriteLine("=== Ver detalle de usuario ===");
-            System.Console.WriteLine("Mostrando detalle del usuario (por ID/documento)...");
-            Usuario? usuario = usuarioService.BuscarPorDocumento(1012345);
-            if (usuario != null)
+            System.Console.WriteLine("=== Ver detalle del usuario ===");
+            Ejecutar(() =>
             {
-                PrintUserInfo(usuario);
-            }
-            System.Console.WriteLine("Presione cualquier tecla para salir: ");
-            Console.ReadKey();
+                System.Console.WriteLine("Ingrese el documento: ");
+                int documento = ReadInt("");
+                Usuario? usuario = usuarioService.BuscarPorDocumento(documento);
+                if (usuario == null)
+                {
+                    System.Console.WriteLine("No se encontró el usuario.");
+                }
+                else
+                {
+                    PrintUserInfo(usuario);
+                }
+            });
         }
 
         static void UpdateUser()
         {
             byte exitNumber;
             byte userOption;
-
             do
             {
                 exitNumber = DisplayMenu("Actualizar usuario", new List<string> { "Editar nombre", "Editar contacto", "Activar / desactivar" });
@@ -489,62 +596,87 @@ class Program
             {
                 Console.Clear();
                 System.Console.WriteLine("=== Editar nombre de usuario ===");
-                System.Console.WriteLine("Editando nombre...");
-                Usuario? usuario = usuarioService.BuscarPorDocumento(1012345);
-                if (usuario != null)
+                Ejecutar(() =>
                 {
-                    usuario.NombreUsuario = "Ana María";
-                    PrintUserInfo(usuario);
-                }
-                System.Console.WriteLine("Presione cualquier tecla para salir: ");
-                Console.ReadKey();
+                    System.Console.WriteLine("Ingrese el documento: ");
+                    int documento = ReadInt("");
+                    Usuario? usuario = usuarioService.BuscarPorDocumento(documento);
+                    if (usuario == null)
+                    {
+                        System.Console.WriteLine("No se encontró el usuario.");
+                        return;
+                    }
+                    string nombre = ReadText("Ingrese el nuevo nombre: ");
+                    usuario.NombreUsuario = nombre;
+                    if (usuarioService.ActualizarUsuario(usuario))
+                    {
+                        System.Console.WriteLine("Nombre actualizado en la base de datos.");
+                        PrintUserInfo(usuarioService.BuscarPorDocumento(documento)!);
+                    }
+                });
             }
 
             static void EditUserContact()
             {
                 Console.Clear();
                 System.Console.WriteLine("=== Editar contacto de usuario ===");
-                System.Console.WriteLine("Editando contacto...");
-                Usuario? usuario = usuarioService.BuscarPorDocumento(1012345);
-                if (usuario != null)
+                Ejecutar(() =>
                 {
-                    PrintUserInfo(usuario);
-                }
-                System.Console.WriteLine("Presione cualquier tecla para salir: ");
-                Console.ReadKey();
+                    System.Console.WriteLine("El contacto aún no está modelado; se muestra el usuario actual.");
+                    System.Console.WriteLine("Ingrese el documento: ");
+                    int documento = ReadInt("");
+                    Usuario? usuario = usuarioService.BuscarPorDocumento(documento);
+                    if (usuario == null)
+                    {
+                        System.Console.WriteLine("No se encontró el usuario.");
+                    }
+                    else
+                    {
+                        PrintUserInfo(usuario);
+                    }
+                });
             }
 
             static void ToggleUserStatus()
             {
                 Console.Clear();
                 System.Console.WriteLine("=== Activar / Desactivar usuario ===");
-                System.Console.WriteLine("Cambiando estado del usuario...");
-                Usuario? usuario = usuarioService.BuscarPorDocumento(1012345);
-                if (usuario != null)
+                Ejecutar(() =>
                 {
-                    System.Console.WriteLine($"Estado inicial - Activo: {(usuario.Activo ? "Sí" : "No")}");
-                    usuario.Activo = !usuario.Activo;
-                    PrintUserInfo(usuario);
-                }
-                System.Console.WriteLine("Presione cualquier tecla para salir: ");
-                Console.ReadKey();
+                    System.Console.WriteLine("Ingrese el documento: ");
+                    int documento = ReadInt("");
+                    Usuario? usuario = usuarioService.BuscarPorDocumento(documento);
+                    if (usuario == null)
+                    {
+                        System.Console.WriteLine("No se encontró el usuario.");
+                        return;
+                    }
+                    if (usuarioService.CambiarEstadoUsuario(documento, !usuario.Activo))
+                    {
+                        System.Console.WriteLine("Estado actualizado en la base de datos.");
+                        PrintUserInfo(usuarioService.BuscarPorDocumento(documento)!);
+                    }
+                });
             }
         }
 
         static void DeleteUser()
         {
             Console.Clear();
-            System.Console.WriteLine("=== Eliminar Usuario ===");
-            System.Console.WriteLine("Validando préstamos activos: no se permite eliminar un usuario con préstamos activos...");
-            Usuario? usuario = usuarioService.BuscarPorDocumento(1012345);
-            if (usuario != null)
+            System.Console.WriteLine("=== Eliminar usuario ===");
+            Ejecutar(() =>
             {
-                PrintUserInfo(usuario);
-            }
-            bool eliminado = usuarioService.EliminarUsuario(1012345);
-            System.Console.WriteLine(eliminado ? "Usuario eliminado de la colección." : "No se eliminó: el usuario está activo o no existe.");
-            System.Console.WriteLine("Presione cualquier tecla para salir: ");
-            Console.ReadKey();
+                System.Console.WriteLine("Ingrese el documento: ");
+                int documento = ReadInt("");
+                if (usuarioService.EliminarUsuario(documento))
+                {
+                    System.Console.WriteLine("Usuario eliminado de la base de datos.");
+                }
+                else
+                {
+                    System.Console.WriteLine("No se encontró el usuario.");
+                }
+            });
         }
     }
 
@@ -587,23 +719,25 @@ class Program
         {
             Console.Clear();
             System.Console.WriteLine("=== Crear préstamo ===");
-            System.Console.WriteLine("Validaciones sugeridas antes de crear el préstamo:");
-            System.Console.WriteLine("- El usuario debe existir y estar activo.");
-            System.Console.WriteLine("- El libro debe existir y estar disponible.");
-            System.Console.WriteLine("- El usuario no debe superar el límite de préstamos permitidos.");
-            System.Console.WriteLine("Creando préstamo en la colección del servicio...");
-            Prestamo prestamo = new Prestamo(prestamoService.TotalPrestamos() + 1, "Ana Martínez", DateTime.Now.AddDays(-7), DateTime.Now.AddDays(1));
-            prestamoService.AgregarPrestamo(prestamo);
-            PrintLoanInfo(prestamo);
-            System.Console.WriteLine("Presione cualquier tecla para salir: ");
-            Console.ReadKey();
+            Ejecutar(() =>
+            {
+                System.Console.WriteLine("Ingrese el ID del libro: ");
+                int libroId = ReadInt("");
+                System.Console.WriteLine("Ingrese el documento del usuario: ");
+                int documento = ReadInt("");
+                System.Console.WriteLine("Ingrese los días del préstamo: ");
+                int dias = ReadInt("");
+
+                Prestamo prestamo = prestamoService.RegistrarPrestamo(libroId, documento, dias);
+                System.Console.WriteLine("Préstamo registrado en la base de datos.");
+                PrintLoanInfo(prestamo);
+            });
         }
 
         static void ListLoans()
         {
             byte exitNumber;
             byte userOption;
-
             do
             {
                 exitNumber = DisplayMenu("Listar préstamos", new List<string> { "Todos", "Activos", "Cerrados (devueltos)" });
@@ -611,13 +745,28 @@ class Program
                 switch (userOption)
                 {
                     case 1:
-                        ListAllLoans();
+                        Ejecutar(() =>
+                        {
+                            Console.Clear();
+                            System.Console.WriteLine("=== Mostrar todos los préstamos ===");
+                            MostrarPrestamos(prestamoService.ObtenerTodos());
+                        });
                         break;
                     case 2:
-                        ListActiveLoans();
+                        Ejecutar(() =>
+                        {
+                            Console.Clear();
+                            System.Console.WriteLine("=== Mostrar préstamos activos ===");
+                            MostrarPrestamos(prestamoService.ObtenerActivos());
+                        });
                         break;
                     case 3:
-                        ListClosedLoans();
+                        Ejecutar(() =>
+                        {
+                            Console.Clear();
+                            System.Console.WriteLine("=== Mostrar préstamos cerrados ===");
+                            MostrarPrestamos(prestamoService.ObtenerDevueltos());
+                        });
                         break;
                     case 4:
                         break;
@@ -628,91 +777,65 @@ class Program
                         break;
                 }
             } while (userOption != exitNumber);
-
-            static void ListAllLoans()
-            {
-                Console.Clear();
-                System.Console.WriteLine("=== Mostrar todos los préstamos ===");
-                System.Console.WriteLine("Mostrando...");
-                foreach (Prestamo prestamo in prestamoService.ObtenerTodos())
-                {
-                    PrintLoanInfo(prestamo);
-                }
-                System.Console.WriteLine("Presione cualquier tecla para salir: ");
-                Console.ReadKey();
-            }
-
-            static void ListActiveLoans()
-            {
-                Console.Clear();
-                System.Console.WriteLine("=== Mostrar préstamos activos ===");
-                System.Console.WriteLine("Mostrando...");
-                foreach (Prestamo prestamo in prestamoService.ObtenerActivos())
-                {
-                    PrintLoanInfo(prestamo);
-                }
-                System.Console.WriteLine("Presione cualquier tecla para salir: ");
-                Console.ReadKey();
-            }
-
-            static void ListClosedLoans()
-            {
-                Console.Clear();
-                System.Console.WriteLine("=== Mostrar préstamos cerrados ===");
-                System.Console.WriteLine("Mostrando...");
-                foreach (Prestamo prestamo in prestamoService.ObtenerDevueltos())
-                {
-                    PrintLoanInfo(prestamo);
-                }
-                System.Console.WriteLine("Presione cualquier tecla para salir: ");
-                Console.ReadKey();
-            }
         }
 
         static void SeeLoanDetails()
         {
             Console.Clear();
             System.Console.WriteLine("=== Ver detalle de préstamo ===");
-            System.Console.WriteLine("Mostrando detalles por ID...");
-            Prestamo? prestamo = prestamoService.BuscarPorId(1);
-            if (prestamo != null)
+            Ejecutar(() =>
             {
-                PrintLoanInfo(prestamo);
-            }
-            System.Console.WriteLine("Presione cualquier tecla para salir: ");
-            Console.ReadKey();
+                System.Console.WriteLine("Ingrese el ID del préstamo: ");
+                int id = ReadInt("");
+                Prestamo? prestamo = prestamoService.BuscarPorId(id);
+                if (prestamo == null)
+                {
+                    System.Console.WriteLine("No se encontró el préstamo.");
+                }
+                else
+                {
+                    PrintLoanInfo(prestamo);
+                }
+            });
         }
 
         static void RegisterReturn()
         {
             Console.Clear();
             System.Console.WriteLine("=== Registrar devolución ===");
-            System.Console.WriteLine("Marcando libro como disponible y cerrando préstamo...");
-            Prestamo? prestamo = prestamoService.BuscarPorId(1);
-            if (prestamo != null)
+            Ejecutar(() =>
             {
-                prestamo.Estado = EstadoPrestamo.Devuelto;
-                prestamo.FechaDevolucion = DateTime.Now;
-                PrintLoanInfo(prestamo);
-            }
-            System.Console.WriteLine("Presione cualquier tecla para salir: ");
-            Console.ReadKey();
+                System.Console.WriteLine("Ingrese el ID del préstamo: ");
+                int id = ReadInt("");
+                if (prestamoService.RegistrarDevolucion(id))
+                {
+                    System.Console.WriteLine("Devolución registrada en la base de datos.");
+                    PrintLoanInfo(prestamoService.BuscarPorId(id)!);
+                }
+                else
+                {
+                    System.Console.WriteLine("No se encontró el préstamo.");
+                }
+            });
         }
 
         static void DeleteLoan()
         {
             Console.Clear();
             System.Console.WriteLine("=== Eliminar préstamo ===");
-            System.Console.WriteLine("Reglas sugeridas: solo eliminar préstamos cerrados o corregidos, nunca uno activo sin devolución.");
-            Prestamo? prestamo = prestamoService.BuscarPorId(1);
-            if (prestamo != null)
+            Ejecutar(() =>
             {
-                PrintLoanInfo(prestamo);
-            }
-            bool eliminado = prestamoService.EliminarPrestamo(1);
-            System.Console.WriteLine(eliminado ? "Préstamo eliminado de la colección." : "No se eliminó: el préstamo está activo o no existe.");
-            System.Console.WriteLine("Presione cualquier tecla para salir: ");
-            Console.ReadKey();
+                System.Console.WriteLine("Ingrese el ID del préstamo: ");
+                int id = ReadInt("");
+                if (prestamoService.EliminarPrestamo(id))
+                {
+                    System.Console.WriteLine("Préstamo eliminado de la base de datos.");
+                }
+                else
+                {
+                    System.Console.WriteLine("No se encontró el préstamo.");
+                }
+            });
         }
     }
 
@@ -781,63 +904,53 @@ class Program
             {
                 Console.Clear();
                 System.Console.WriteLine("=== Buscar libro por título ===");
-                string titulo = ReadText("Ingrese el título a buscar: ");
-                ShowBooks(libroService.BuscarPorTitulo(titulo));
+                Ejecutar(() =>
+                {
+                    string titulo = ReadText("Ingrese el título a buscar: ");
+                    MostrarLibros(libroService.BuscarPorTitulo(titulo));
+                });
             }
 
             static void SearchByAuthor()
             {
                 Console.Clear();
                 System.Console.WriteLine("=== Buscar libro por autor ===");
-                string autor = ReadText("Ingrese el autor a buscar: ");
-                ShowBooks(libroService.BuscarPorAutor(autor));
+                Ejecutar(() =>
+                {
+                    string autor = ReadText("Ingrese el autor a buscar: ");
+                    MostrarLibros(libroService.BuscarPorAutor(autor));
+                });
             }
 
             static void SearchByIdIsbn()
             {
                 Console.Clear();
                 System.Console.WriteLine("=== Buscar libro por ID/ISBN ===");
-                System.Console.WriteLine("Ingrese el ID/ISBN: ");
-                if (int.TryParse(Console.ReadLine(), out int id))
+                Ejecutar(() =>
                 {
+                    System.Console.WriteLine("Ingrese el ID/ISBN: ");
+                    int id = ReadInt("");
                     Libro? libro = libroService.BuscarPorIsbn(id);
-                    if (libro != null)
-                    {
-                        PrintBookInfo(libro);
-                    }
-                    else
+                    if (libro == null)
                     {
                         System.Console.WriteLine("No se encontró el libro.");
                     }
-                }
-                else
-                {
-                    System.Console.WriteLine("ID/ISBN no válido.");
-                }
-                System.Console.WriteLine("Presione cualquier tecla para salir: ");
-                Console.ReadKey();
+                    else
+                    {
+                        PrintBookInfo(libro);
+                    }
+                });
             }
 
             static void SearchByCategory()
             {
                 Console.Clear();
                 System.Console.WriteLine("=== Buscar libro por categoría ===");
-                System.Console.WriteLine("La categoría aún no está modelada; se muestran los libros ordenados por título:");
-                ShowBooks(libroService.ObtenerOrdenadosPorTitulo());
-            }
-
-            static void ShowBooks(List<Libro> resultados)
-            {
-                if (resultados.Count == 0)
+                Ejecutar(() =>
                 {
-                    System.Console.WriteLine("No se encontraron libros.");
-                }
-                foreach (Libro libro in resultados)
-                {
-                    PrintBookInfo(libro);
-                }
-                System.Console.WriteLine("Presione cualquier tecla para salir: ");
-                Console.ReadKey();
+                    System.Console.WriteLine("La categoría aún no está modelada; se muestran los libros ordenados por título:");
+                    MostrarLibros(libroService.ObtenerOrdenadosPorTitulo());
+                });
             }
         }
 
@@ -871,47 +984,31 @@ class Program
             {
                 Console.Clear();
                 System.Console.WriteLine("=== Buscar usuario por nombre ===");
-                string nombre = ReadText("Ingrese el nombre a buscar: ");
-                ShowUsers(usuarioService.BuscarPorNombre(nombre));
+                Ejecutar(() =>
+                {
+                    string nombre = ReadText("Ingrese el nombre a buscar: ");
+                    MostrarUsuarios(usuarioService.BuscarPorNombre(nombre));
+                });
             }
 
             static void SearchByIdDocument()
             {
                 Console.Clear();
                 System.Console.WriteLine("=== Buscar usuario por ID/documento ===");
-                System.Console.WriteLine("Ingrese el documento: ");
-                if (int.TryParse(Console.ReadLine(), out int documento))
+                Ejecutar(() =>
                 {
+                    System.Console.WriteLine("Ingrese el documento: ");
+                    int documento = ReadInt("");
                     Usuario? usuario = usuarioService.BuscarPorDocumento(documento);
-                    if (usuario != null)
-                    {
-                        PrintUserInfo(usuario);
-                    }
-                    else
+                    if (usuario == null)
                     {
                         System.Console.WriteLine("No se encontró el usuario.");
                     }
-                }
-                else
-                {
-                    System.Console.WriteLine("Documento no válido.");
-                }
-                System.Console.WriteLine("Presione cualquier tecla para salir: ");
-                Console.ReadKey();
-            }
-
-            static void ShowUsers(List<Usuario> resultados)
-            {
-                if (resultados.Count == 0)
-                {
-                    System.Console.WriteLine("No se encontraron usuarios.");
-                }
-                foreach (Usuario usuario in resultados)
-                {
-                    PrintUserInfo(usuario);
-                }
-                System.Console.WriteLine("Presione cualquier tecla para salir: ");
-                Console.ReadKey();
+                    else
+                    {
+                        PrintUserInfo(usuario);
+                    }
+                });
             }
         }
 
@@ -951,66 +1048,76 @@ class Program
             {
                 Console.Clear();
                 System.Console.WriteLine("=== Reporte de préstamos por usuario ===");
-                Usuario? usuario = usuarioService.BuscarPorDocumento(1012345);
-                if (usuario != null)
+                Ejecutar(() =>
                 {
+                    System.Console.WriteLine("Ingrese el documento: ");
+                    int documento = ReadInt("");
+                    Usuario? usuario = usuarioService.BuscarPorDocumento(documento);
+                    if (usuario == null)
+                    {
+                        System.Console.WriteLine("No se encontró el usuario.");
+                        return;
+                    }
                     PrintUserInfo(usuario);
-                }
-                foreach (Prestamo prestamo in prestamoService.ObtenerActivos())
-                {
-                    PrintLoanInfo(prestamo);
-                }
-                System.Console.WriteLine("Presione cualquier tecla para salir: ");
-                Console.ReadKey();
+
+                    string nombreCompleto = $"{usuario.NombreUsuario} {usuario.ApellidoUsuario}".Trim();
+                    List<Prestamo> prestamos = new List<Prestamo>();
+                    foreach (Prestamo prestamo in prestamoService.ObtenerTodos())
+                    {
+                        if (prestamo.NombreApellido == nombreCompleto)
+                        {
+                            prestamos.Add(prestamo);
+                        }
+                    }
+                    MostrarPrestamos(prestamos);
+                });
             }
 
             static void ReportByBook()
             {
                 Console.Clear();
                 System.Console.WriteLine("=== Reporte de préstamos por libro ===");
-                Libro? libro = libroService.BuscarPorId(1);
-                if (libro != null)
+                Ejecutar(() =>
                 {
+                    System.Console.WriteLine("Ingrese el ID del libro: ");
+                    int id = ReadInt("");
+                    Libro? libro = libroService.BuscarPorId(id);
+                    if (libro == null)
+                    {
+                        System.Console.WriteLine("No se encontró el libro.");
+                        return;
+                    }
                     PrintBookInfo(libro);
-                }
-                foreach (Prestamo prestamo in prestamoService.ObtenerOrdenadosPorFechaLimite())
-                {
-                    PrintLoanInfo(prestamo);
-                }
-                System.Console.WriteLine("Presione cualquier tecla para salir: ");
-                Console.ReadKey();
+                    MostrarPrestamos(prestamoService.ObtenerOrdenadosPorFechaLimite());
+                });
             }
 
             static void ReportOverdue()
             {
                 Console.Clear();
                 System.Console.WriteLine("=== Reporte de préstamos vencidos ===");
-                foreach (Prestamo prestamo in prestamoService.ObtenerVencidos())
-                {
-                    PrintLoanInfo(prestamo);
-                }
-                System.Console.WriteLine("Presione cualquier tecla para salir: ");
-                Console.ReadKey();
+                Ejecutar(() => MostrarPrestamos(prestamoService.ObtenerVencidos()));
             }
 
             static void ReportSummary()
             {
                 Console.Clear();
                 System.Console.WriteLine("=== Resumen general ===");
-                System.Console.WriteLine($"Total de libros: {libroService.TotalLibros()}");
-                System.Console.WriteLine($"Libros disponibles: {libroService.LibrosDisponibles()}");
-                System.Console.WriteLine($"Libros prestados: {libroService.LibrosPrestados()}");
-                System.Console.WriteLine($"Total de usuarios: {usuarioService.TotalUsuarios()}");
-                System.Console.WriteLine($"Usuarios activos: {usuarioService.UsuariosActivos()}");
-                System.Console.WriteLine($"Usuarios inactivos: {usuarioService.UsuariosInactivos()}");
-                System.Console.WriteLine($"Total de préstamos: {prestamoService.TotalPrestamos()}");
-                System.Console.WriteLine($"Préstamos activos: {prestamoService.PrestamosActivos()}");
-                System.Console.WriteLine($"Préstamos vencidos: {prestamoService.PrestamosVencidos()}");
-                System.Console.WriteLine($"Préstamos devueltos: {prestamoService.PrestamosDevueltos()}");
-                System.Console.WriteLine($"Promedio de días de préstamo: {prestamoService.PromedioDiasPrestamo():F1}");
-                ShowArrayVsListComparison();
-                System.Console.WriteLine("Presione cualquier tecla para salir: ");
-                Console.ReadKey();
+                Ejecutar(() =>
+                {
+                    System.Console.WriteLine($"Total de libros: {libroService.TotalLibros()}");
+                    System.Console.WriteLine($"Libros disponibles: {libroService.LibrosDisponibles()}");
+                    System.Console.WriteLine($"Libros prestados: {libroService.LibrosPrestados()}");
+                    System.Console.WriteLine($"Total de usuarios: {usuarioService.TotalUsuarios()}");
+                    System.Console.WriteLine($"Usuarios activos: {usuarioService.UsuariosActivos()}");
+                    System.Console.WriteLine($"Usuarios inactivos: {usuarioService.UsuariosInactivos()}");
+                    System.Console.WriteLine($"Total de préstamos: {prestamoService.TotalPrestamos()}");
+                    System.Console.WriteLine($"Préstamos activos: {prestamoService.PrestamosActivos()}");
+                    System.Console.WriteLine($"Préstamos vencidos: {prestamoService.PrestamosVencidos()}");
+                    System.Console.WriteLine($"Préstamos devueltos: {prestamoService.PrestamosDevueltos()}");
+                    System.Console.WriteLine($"Promedio de días de préstamo: {prestamoService.PromedioDiasPrestamo():F1}");
+                    ShowArrayVsListComparison();
+                });
             }
         }
     }
@@ -1021,18 +1128,40 @@ class Program
         byte userOption;
         do
         {
-            exitNumber = DisplayMenu("Guardar / Cargar datos", new List<string> { "Guardar datos", "Cargar datos", "Reiniciar datos (vaciar todo)" });
+            exitNumber = DisplayMenu("Guardar / Cargar datos", new List<string> { "Guardar datos", "Cargar datos", "Reiniciar datos" });
             userOption = ReadOption();
             switch (userOption)
             {
                 case 1:
-                    SaveData();
+                    Ejecutar(() =>
+                    {
+                        System.Console.WriteLine("Los cambios ya están guardados en SQLite.");
+                        System.Console.WriteLine($"Archivo: {database.RutaBaseDatos}");
+                    });
                     break;
                 case 2:
-                    LoadData();
+                    Ejecutar(() =>
+                    {
+                        System.Console.WriteLine("Datos leídos desde SQLite:");
+                        System.Console.WriteLine($"Libros: {libroService.TotalLibros()}");
+                        System.Console.WriteLine($"Usuarios: {usuarioService.TotalUsuarios()}");
+                        System.Console.WriteLine($"Préstamos: {prestamoService.TotalPrestamos()}");
+                    });
                     break;
                 case 3:
-                    ConfirmResetData();
+                    Ejecutar(() =>
+                    {
+                        string respuesta = ReadText("¿Reiniciar todos los datos? (S/N): ").Trim().ToUpper();
+                        if (respuesta == "S")
+                        {
+                            database.Reiniciar();
+                            System.Console.WriteLine("Datos reiniciados.");
+                        }
+                        else
+                        {
+                            System.Console.WriteLine("No se reiniciaron los datos.");
+                        }
+                    });
                     break;
                 case 4:
                     break;
@@ -1043,46 +1172,5 @@ class Program
                     break;
             }
         } while (userOption != exitNumber);
-
-        static void SaveData()
-        {
-            Console.Clear();
-            System.Console.WriteLine("=== Guardar datos ===");
-            System.Console.WriteLine("Guardando información de libros, usuarios y préstamos...");
-            System.Console.WriteLine("Presione cualquier tecla para salir: ");
-            Console.ReadKey();
-        }
-
-        static void LoadData()
-        {
-            Console.Clear();
-            System.Console.WriteLine("=== Cargar datos ===");
-            System.Console.WriteLine("Cargando información al sistema...");
-            System.Console.WriteLine("Presione cualquier tecla para salir: ");
-            Console.ReadKey();
-        }
-
-        static void ConfirmResetData()
-        {
-            Console.Clear();
-            System.Console.WriteLine("=== Reiniciar datos ===");
-            System.Console.WriteLine("¿Está seguro que desea vaciar todo? (S/N): ");
-            string? answer = Console.ReadLine()?.Trim().ToUpper();
-            if (answer == "S")
-            {
-                ResetData();
-            }
-            else
-            {
-                System.Console.WriteLine("Operación cancelada.");
-            }
-            System.Console.WriteLine("Presione cualquier tecla para salir: ");
-            Console.ReadKey();
-        }
-
-        static void ResetData()
-        {
-            System.Console.WriteLine("Datos reiniciados con éxito.");
-        }
     }
 }

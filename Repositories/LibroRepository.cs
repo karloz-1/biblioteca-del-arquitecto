@@ -110,6 +110,15 @@ public class LibroRepository : ILibroRepository
         return command.ExecuteNonQuery() > 0;
     }
 
+    public int ContarLibros()
+    {
+        using SqliteConnection connection = _database.GetConnection();
+        using SqliteCommand command = connection.CreateCommand();
+
+        command.CommandText = "SELECT COUNT(*) FROM libros;";
+        return Convert.ToInt32(command.ExecuteScalar());
+    }
+
     private static Libro MapearLibro(SqliteDataReader reader)
     {
         Libro libro = new Libro(
