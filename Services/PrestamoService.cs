@@ -47,7 +47,7 @@ public class PrestamoService
             DateTime.Now,
             DateTime.Now.AddDays(dias));
 
-        prestamo.Id = (int)_repositorio.Crear(prestamo);
+        prestamo.Id = (int)_repositorio.Crear(prestamo, libro.Id, documento);
         return prestamo;
     }
 
@@ -63,9 +63,7 @@ public class PrestamoService
             throw new PrestamoNoCerradoException("El préstamo ya está cerrado.");
         }
 
-        prestamo.Estado = EstadoPrestamo.Devuelto;
-        prestamo.FechaDevolucion = DateTime.Now;
-        return _repositorio.Actualizar(prestamo);
+        return _repositorio.RegistrarDevolucion(id);
     }
 
     public bool EliminarPrestamo(int id)

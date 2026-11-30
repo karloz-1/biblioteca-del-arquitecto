@@ -33,6 +33,60 @@ public class PrestamoRepository : IPrestamoRepository
         return Convert.ToInt64(command.ExecuteScalar());
     }
 
+    public long Crear(Prestamo prestamo, int libroId, int documento)
+    {
+        using SqliteConnection connection = _database.GetConnection();
+        using SqliteTransaction transaction = connection.BeginTransaction();
+        try
+        {
+            using SqliteCommand command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = @"
+                INSERT INTO prestamos (
+                    libro_id, usuario_id, nombre_apellido,
+                    fecha_prestamo, fecha_limite, fecha_devolucion, estado
+                )
+                VALUES (
+                    $libro_id,
+                    (SELECT id FROM usuarios WHERE documento = $documento),
+                    $nombre_apellido,
+                    $fecha_prestamo,
+                    $fecha_limite,
+                    NULL,
+                    $estado
+                )
+                RETURNING id;
+            ";
+            command.Parameters.AddWithValue("$libro_id", libroId);
+            command.Parameters.AddWithValue("$documento", documento);
+            AgregarParametrosComunes(command, prestamo);
+
+            long id = Convert.ToInt64(command.ExecuteScalar());
+
+            using SqliteCommand updateCommand = connection.CreateCommand();
+            updateCommand.Transaction = transaction;
+            updateCommand.CommandText = @"
+                UPDATE libros
+                SET disponible = 0
+                WHERE id = $libro_id AND disponible = 1;
+            ";
+            updateCommand.Parameters.AddWithValue("$libro_id", libroId);
+
+            if (updateCommand.ExecuteNonQuery() == 0)
+            {
+                throw new LibroNoDisponibleException("El libro ya no está disponible.");
+            }
+
+            transaction.Commit();
+            return id;
+        }
+        catch
+        {
+            transaction.Rollback();
+            throw;
+        }
+    }
+
     public IReadOnlyList<Prestamo> ObtenerTodos()
     {
         using SqliteConnection connection = _database.GetConnection();
@@ -95,6 +149,74 @@ public class PrestamoRepository : IPrestamoRepository
         command.Parameters.AddWithValue("$id", prestamo.Id);
 
         return command.ExecuteNonQuery() > 0;
+    }
+
+    public bool RegistrarDevolucion(int id)
+    {
+        using SqliteConnection connection = _database.GetConnection();
+        using SqliteTransaction transaction = connection.BeginTransaction();
+        try
+        {
+            int? libroId = null;
+            using (SqliteCommand selectCommand = connection.CreateCommand())
+            {
+                selectCommand.Transaction = transaction;
+                selectCommand.CommandText = @"
+                    SELECT libro_id
+                    FROM prestamos
+                    WHERE id = $id AND estado <> 'Devuelto';
+                ";
+                selectCommand.Parameters.AddWithValue("$id", id);
+
+                using SqliteDataReader reader = selectCommand.ExecuteReader();
+                if (!reader.Read())
+                {
+                    transaction.Rollback();
+                    return false;
+                }
+                if (reader["libro_id"] != DBNull.Value)
+                {
+                    libroId = Convert.ToInt32(reader["libro_id"]);
+                }
+            }
+
+            using SqliteCommand updatePrestamo = connection.CreateCommand();
+            updatePrestamo.Transaction = transaction;
+            updatePrestamo.CommandText = @"
+                UPDATE prestamos
+                SET estado = 'Devuelto', fecha_devolucion = $fecha_devolucion
+                WHERE id = $id AND estado <> 'Devuelto';
+            ";
+            updatePrestamo.Parameters.AddWithValue("$fecha_devolucion", FechaTexto(DateTime.Now));
+            updatePrestamo.Parameters.AddWithValue("$id", id);
+
+            if (updatePrestamo.ExecuteNonQuery() == 0)
+            {
+                transaction.Rollback();
+                return false;
+            }
+
+            if (libroId.HasValue)
+            {
+                using SqliteCommand updateLibro = connection.CreateCommand();
+                updateLibro.Transaction = transaction;
+                updateLibro.CommandText = @"
+                    UPDATE libros
+                    SET disponible = 1
+                    WHERE id = $libro_id;
+                ";
+                updateLibro.Parameters.AddWithValue("$libro_id", libroId.Value);
+                updateLibro.ExecuteNonQuery();
+            }
+
+            transaction.Commit();
+            return true;
+        }
+        catch
+        {
+            transaction.Rollback();
+            throw;
+        }
     }
 
     public bool Eliminar(long id)
