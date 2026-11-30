@@ -11,8 +11,25 @@ class Program
 
     static void Main(string[] args)
     {
-        database = new Database();
-        database.Initialize();
+        try
+        {
+            database = new Database();
+            database.Initialize();
+        }
+        catch (SqliteException ex)
+        {
+            System.Console.WriteLine($"No se pudo abrir la base de datos: {ex.Message}");
+            System.Console.WriteLine("Presione cualquier tecla para cerrar.");
+            Console.ReadKey();
+            return;
+        }
+        catch (Exception ex)
+        {
+            System.Console.WriteLine($"No se pudo iniciar la aplicación: {ex.Message}");
+            System.Console.WriteLine("Presione cualquier tecla para cerrar.");
+            Console.ReadKey();
+            return;
+        }
 
         ILibroRepository libroRepository = new LibroRepository(database);
         IUsuarioRepository usuarioRepository = new UsuarioRepository(database);
