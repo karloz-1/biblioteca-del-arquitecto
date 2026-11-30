@@ -139,6 +139,10 @@ class Program
         {
             System.Console.WriteLine(ex.Message);
         }
+        catch (SqliteException ex) when (ex.SqliteErrorCode == 19)
+        {
+            System.Console.WriteLine("No se pudo guardar: hay un dato duplicado o una relación no válida.");
+        }
         catch (SqliteException ex)
         {
             System.Console.WriteLine($"Error de base de datos: {ex.Message}");
