@@ -97,23 +97,18 @@ class Program
     {
         System.Console.WriteLine(libro.ResumenCorto());
         System.Console.WriteLine(libro.DetalleCompleto());
-        System.Console.WriteLine($"ToString(): {libro}");
-        System.Console.WriteLine($"Validación Disponible: {(libro.Disponible ? "Sí" : "No")}");
     }
 
     static void PrintUserInfo(Usuario usuario)
     {
         System.Console.WriteLine(usuario.ResumenCorto());
         System.Console.WriteLine(usuario.DetalleCompleto());
-        System.Console.WriteLine($"ToString(): {usuario}");
-        System.Console.WriteLine($"Validación Activo: {(usuario.Activo ? "Sí" : "No")}");
     }
 
     static void PrintLoanInfo(Prestamo prestamo)
     {
         System.Console.WriteLine(prestamo.ResumenCorto());
         System.Console.WriteLine(prestamo.DetalleCompleto());
-        System.Console.WriteLine($"ToString(): {prestamo}");
         System.Console.WriteLine($"Validación Estado: {prestamo.Estado}");
         System.Console.WriteLine($"Validación FechaDevolución: {prestamo.FechaDevolucion?.ToString("dd/MM/yyyy") ?? "null"}");
         System.Console.WriteLine($"Validación ¿Vencido?: {(prestamo.EstaVencido() ? "Sí" : "No")}");

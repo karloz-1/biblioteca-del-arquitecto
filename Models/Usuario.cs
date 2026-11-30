@@ -46,10 +46,4 @@ public class Usuario
         Estado Activo: {EstadoUsuario}
         ";
     }
-
-    public override string ToString()
-    {
-        return ResumenCorto();
-    }
-
 }

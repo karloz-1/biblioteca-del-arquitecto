@@ -42,9 +42,4 @@ public class Libro
         Disponible: {estado}
         " ;
     }
-
-    public override string ToString()
-    {
-        return ResumenCorto() ;
-    }    
 }

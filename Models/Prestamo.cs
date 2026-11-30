@@ -21,7 +21,7 @@ public class Prestamo
         NombreApellido = nombreApellido;
         FechaPrestamo = fechaPrestamo;
         FechaVencimiento = fechaVencimiento;
-        
+
         Estado = EstadoPrestamo.Activo;
         FechaDevolucion = null;
     }
@@ -62,10 +62,5 @@ public class Prestamo
                $"Fecha de Devolución: {devolucionTexto}\n" +
                $"Días Transcurridos: {DiasTranscurridos()}\n" +
                $"¿Vencido?: {(EstaVencido() ? "Sí" : "No")}";
-    }
-
-    public override string ToString()
-    {
-        return $"{NombreApellido} - {FechaPrestamo:dd/MM/yyyy} ({Estado})";
     }
 }
